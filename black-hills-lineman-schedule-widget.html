@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Staffbase brand color via ?brand= URL param (sb-brand-url-param) -->
+<script>(function(){try{var b=new URLSearchParams(location.search).get('brand');if(b&&/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(b)){document.documentElement.style.setProperty('--sb-brand',b);}}catch(e){}})();</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="widget-name" content="Lineworker Schedule">
+    <meta name="widget-description" content="Lineworker shift schedule with tailboard times, storm standby, qualification-checked open shifts and swap requests">
+<meta name="widget-tags" content="Scheduling, Field Operations">
+    <title>Lineworker Schedule</title>
+    <style>
+        :root {
+            color-scheme: only light;
+            --primary: var(--sb-brand, #F68026);
+            --on-primary: #000000;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --text: #1f2937;
+            --text-light: #4b5563;
+            --bg: #ffffff;
+            --bg-gray: #f9fafb;
+            --border: #e5e7eb;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-gray);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 1rem;
+        }
+
+        .cw-app {
+            width: 100%;
+            max-width: 420px;
+            background: var(--bg);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            min-height: 640px;
+            position: relative;
+        }
+
+        .cw-header {
+            background: #000000;
+            color: #ffffff;
+            padding: 1.25rem 1rem 1rem;
+            text-align: center;
+            border-bottom: 4px solid var(--primary);
+        }
+        .cw-header h1 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin-bottom: 0.25rem;
+        }
+        .cw-header p {
+            font-size: 0.85rem;
+            opacity: 0.9;
+        }
+        .cw-header .cw-sub {
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: var(--primary);
+            opacity: 1;
+            margin-bottom: 0.35rem;
+        }
+
+        .cw-summary {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.6rem;
+            padding: 0.85rem 1rem 0;
+            background: var(--bg-gray);
+        }
+        .cw-stat {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.6rem 0.85rem;
+        }
+        .cw-stat span {
+            display: block;
+            font-size: 0.72rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            color: var(--text-light);
+            margin-bottom: 0.15rem;
+        }
+        .cw-stat strong { font-size: 1.1rem; color: var(--text); }
+
+        main {
+            padding: 1rem;
+            flex-grow: 1;
+            background: var(--bg-gray);
+        }
+
+        h2 {
+            font-size: 0.95rem;
+            font-weight: 700;
+            margin-bottom: 0.75rem;
+            color: var(--text);
+        }
+
+        .shift-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.6rem;
+        }
+
+        .shift-card {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--primary);
+            border-radius: 8px;
+            padding: 0.85rem 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .shift-card.is-blocked { border-left-color: #9ca3af; }
+        .shift-info { flex-grow: 1; min-width: 0; }
+        .shift-info h3 {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 0.2rem;
+            color: var(--text);
+        }
+        .shift-info p {
+            font-size: 0.8rem;
+            color: var(--text-light);
+            margin-bottom: 0.1rem;
+        }
+        .shift-role {
+            font-weight: 700;
+            color: var(--text) !important;
+        }
+        .shift-note {
+            color: #b4152b !important;
+            font-weight: 600;
+        }
+
+        .cw-badges { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.35rem; }
+        .cw-badge {
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 0.12rem 0.5rem;
+            border-radius: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+        }
+        .cw-badge-oncall { background: #000000; color: #ffffff; }
+        .cw-badge-ot { background: #fff1db; color: #8a4b00; }
+
+        .cw-action-buttons {
+            display: flex;
+            gap: 0.6rem;
+            padding: 0.9rem 1rem;
+            background: var(--bg);
+            border-top: 1px solid var(--border);
+        }
+
+        .cw-btn {
+            flex: 1;
+            padding: 0.85rem 0.5rem;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+            font-family: inherit;
+            transition: opacity 0.15s;
+        }
+        .cw-btn:active { opacity: 0.85; }
+        .cw-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .cw-btn-primary { background: var(--primary); color: var(--on-primary); }
+        .cw-btn-secondary { background: var(--bg-gray); color: var(--text); border: 1px solid #9ca3af; }
+        .cw-btn-small {
+            flex: 0 0 auto;
+            padding: 0.45rem 0.75rem;
+            font-size: 0.78rem;
+            border-radius: 6px;
+        }
+
+        .cw-success-msg {
+            display: none;
+            background: #d1fae5;
+            color: #065f46;
+            padding: 0.65rem 0.85rem;
+            border-radius: 8px;
+            margin-bottom: 0.75rem;
+            font-size: 0.85rem;
+            text-align: center;
+        }
+
+        .cw-modal-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.55);
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            visibility: hidden;
+            opacity: 0;
+            transition: opacity 0.25s;
+            z-index: 10;
+        }
+        .cw-modal-overlay.active { visibility: visible; opacity: 1; }
+
+        .cw-modal-content {
+            background: var(--bg-gray);
+            width: 100%;
+            max-height: 85%;
+            border-top-left-radius: 16px;
+            border-top-right-radius: 16px;
+            padding: 1rem;
+            transform: translateY(100%);
+            transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            flex-direction: column;
+        }
+        .cw-modal-overlay.active .cw-modal-content { transform: translateY(0); }
+
+        .cw-modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+        }
+        .cw-modal-header h2 { font-size: 1.05rem; margin-bottom: 0; }
+
+        .cw-close-btn {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--text-light);
+            line-height: 1;
+            padding: 0 0.25rem;
+        }
+
+        .cw-modal-hint {
+            font-size: 0.8rem;
+            color: var(--text-light);
+            margin-bottom: 0.75rem;
+        }
+
+        .cw-modal-body {
+            overflow-y: auto;
+            flex-grow: 1;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="cw-app">
+        <header class="cw-header">
+            <p class="cw-sub" data-i18n="subtitle">Line Operations</p>
+            <h1 data-i18n="title">My Schedule</h1>
+            <p id="header-date"></p>
+        </header>
+
+        <div class="cw-summary">
+            <div class="cw-stat"><span data-i18n="hoursScheduled">Hours scheduled</span><strong id="stat-hours"></strong></div>
+            <div class="cw-stat"><span data-i18n="nextTailboard">Next tailboard</span><strong id="stat-tailboard"></strong></div>
+        </div>
+
+        <main>
+            <div id="main-alert" class="cw-success-msg"></div>
+
+            <h2 data-i18n="weekOverview">Your Upcoming Shifts</h2>
+            <div class="shift-list" id="my-shifts-container"></div>
+        </main>
+
+        <div class="cw-action-buttons">
+            <button class="cw-btn cw-btn-secondary" id="open-swap-btn" data-i18n="shiftSwap">Shift Swap</button>
+            <button class="cw-btn cw-btn-primary" id="open-shifts-btn" data-i18n="openShifts">Open Shifts</button>
+        </div>
+
+        <div class="cw-modal-overlay" id="swap-modal">
+            <div class="cw-modal-content">
+                <div class="cw-modal-header">
+                    <h2 data-i18n="selectShiftSwap">Select Shift to Swap</h2>
+                    <button class="cw-close-btn" data-close="swap-modal" aria-label="Close">&times;</button>
+                </div>
+                <p class="cw-modal-hint" data-i18n="swapHint">Choose which shift to put up for a swap. A qualified crew member must accept.</p>
+                <div class="cw-modal-body shift-list" id="swap-list-container"></div>
+            </div>
+        </div>
+
+        <div class="cw-modal-overlay" id="open-shifts-modal">
+            <div class="cw-modal-content">
+                <div class="cw-modal-header">
+                    <h2 data-i18n="availableOpen">Available Open Shifts</h2>
+                    <button class="cw-close-btn" data-close="open-shifts-modal" aria-label="Close">&times;</button>
+                </div>
+                <p class="cw-modal-hint" data-i18n="openHint">Extra hours and callouts. Your qualifications are checked before you claim.</p>
+                <div class="cw-modal-body shift-list" id="open-list-container"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // — Language detection —
+        const LANG = (() => {
+            const l = navigator.language || '';
+            if (l.startsWith('de')) return 'de';
+            if (l.startsWith('fr')) return 'fr';
+            if (l.startsWith('es')) return 'es';
+            if (l.startsWith('ja')) return 'ja';
+            if (l === 'en-GB')      return 'en-GB';
+            return 'en-US';
+        })();
+        document.documentElement.lang = LANG;
+
+        const LOCALE = {
+            'de': 'de-DE', 'fr': 'fr-FR', 'es': 'es-ES',
+            'ja': 'ja-JP', 'en-GB': 'en-GB', 'en-US': 'en-US'
+        }[LANG];
+
+        const HOUR12 = LANG === 'en-GB' || LANG === 'en-US';
+
+        const dateFormatter = new Intl.DateTimeFormat(LOCALE, {
+            weekday: 'long', day: 'numeric', month: 'short'
+        });
+        const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
+            hour: 'numeric', minute: '2-digit', hour12: HOUR12
+        });
+        const shortDayFormatter = new Intl.DateTimeFormat(LOCALE, { weekday: 'short' });
+
+        // — Translations —
+        const T = {
+            de: {
+                subtitle: 'Netzbetrieb',
+                title: 'Mein Dienstplan',
+                weekOverview: 'Deine kommenden Schichten',
+                hoursScheduled: 'Geplante Stunden',
+                nextTailboard: 'Nächste Einsatzbesprechung',
+                shiftSwap: 'Schicht tauschen',
+                openShifts: 'Offene Schichten',
+                selectShiftSwap: 'Schicht zum Tauschen wählen',
+                swapHint: 'Wähle die Schicht, die du zum Tausch anbieten möchtest. Ein qualifiziertes Teammitglied muss zustimmen.',
+                availableOpen: 'Verfügbare offene Schichten',
+                openHint: 'Zusatzstunden und Einsätze. Deine Qualifikationen werden vor der Übernahme geprüft.',
+                swapBtn: 'Tauschen',
+                claimBtn: 'Übernehmen',
+                noShifts: 'Keine kommenden Schichten.',
+                noOpen: 'Aktuell keine offenen Schichten verfügbar.',
+                swapSuccess: 'Tauschanfrage an deine Schichtleitung gesendet.',
+                claimSuccess: 'Erledigt! Du bist jetzt für {day} eingeplant.',
+                tailboard: 'Einsatzbesprechung',
+                onCall: 'Bereitschaft',
+                overtime: 'Überstunden',
+                needs: 'Erforderlich: {quals}',
+                conflict: 'Überschneidet sich mit deinem Dienstplan',
+                none: '–'
+            },
+            fr: {
+                subtitle: 'Exploitation des lignes',
+                title: 'Mon planning',
+                weekOverview: 'Vos prochains postes',
+                hoursScheduled: 'Heures planifiées',
+                nextTailboard: 'Prochain briefing sécurité',
+                shiftSwap: 'Échanger un poste',
+                openShifts: 'Postes ouverts',
+                selectShiftSwap: 'Sélectionner un poste à échanger',
+                swapHint: "Choisissez le poste à proposer à l'échange. Un membre d'équipe qualifié doit accepter.",
+                availableOpen: 'Postes ouverts disponibles',
+                openHint: 'Heures supplémentaires et interventions. Vos qualifications sont vérifiées avant la prise du poste.',
+                swapBtn: 'Échanger',
+                claimBtn: 'Prendre',
+                noShifts: 'Aucun poste à venir.',
+                noOpen: "Aucun poste ouvert n'est disponible pour le moment.",
+                swapSuccess: "Demande d'échange envoyée à votre chef d'équipe.",
+                claimSuccess: "C'est fait ! Vous êtes désormais planifié pour {day}.",
+                tailboard: 'Briefing sécurité',
+                onCall: 'Astreinte',
+                overtime: 'Heures sup.',
+                needs: 'Requis : {quals}',
+                conflict: 'Chevauche votre planning',
+                none: '–'
+            },
+            es: {
+                subtitle: 'Operaciones de línea',
+                title: 'Mi horario',
+                weekOverview: 'Tus próximos turnos',
+                hoursScheduled: 'Horas programadas',
+                nextTailboard: 'Próxima charla de seguridad',
+                shiftSwap: 'Intercambiar turno',
+                openShifts: 'Turnos abiertos',
+                selectShiftSwap: 'Seleccionar turno para intercambiar',
+                swapHint: 'Elige el turno que quieres ofrecer para intercambio. Un compañero cualificado debe aceptarlo.',
+                availableOpen: 'Turnos abiertos disponibles',
+                openHint: 'Horas extra y avisos. Tus cualificaciones se comprueban antes de tomar el turno.',
+                swapBtn: 'Intercambiar',
+                claimBtn: 'Tomar',
+                noShifts: 'No hay turnos próximos.',
+                noOpen: 'No hay turnos abiertos disponibles ahora mismo.',
+                swapSuccess: 'Solicitud de intercambio enviada a tu supervisor de cuadrilla.',
+                claimSuccess: '¡Listo! Ahora estás programado para el {day}.',
+                tailboard: 'Charla de seguridad',
+                onCall: 'Guardia',
+                overtime: 'Horas extra',
+                needs: 'Requiere: {quals}',
+                conflict: 'Coincide con tu horario',
+                none: '–'
+            },
+            ja: {
+                subtitle: '送配電線オペレーション',
+                title: 'マイスケジュール',
+                weekOverview: '今後のシフト',
+                hoursScheduled: '予定時間',
+                nextTailboard: '次の作業前ミーティング',
+                shiftSwap: 'シフト交換',
+                openShifts: '空きシフト',
+                selectShiftSwap: '交換するシフトを選択',
+                swapHint: '交換に出すシフトを選んでください。資格を持つメンバーの承認が必要です。',
+                availableOpen: '応募可能な空きシフト',
+                openHint: '追加勤務と緊急対応。申込前に保有資格を確認します。',
+                swapBtn: '交換',
+                claimBtn: '申込',
+                noShifts: '今後のシフトはありません。',
+                noOpen: '現在応募可能な空きシフトはありません。',
+                swapSuccess: '交換リクエストを班長に送信しました。',
+                claimSuccess: '完了しました。{day}のシフトに登録されました。',
+                tailboard: '作業前ミーティング',
+                onCall: '待機',
+                overtime: '時間外',
+                needs: '必要資格：{quals}',
+                conflict: 'ご自身の予定と重なっています',
+                none: '–'
+            },
+            'en-GB': {
+                subtitle: 'Line Operations',
+                title: 'My Schedule',
+                weekOverview: 'Your Upcoming Shifts',
+                hoursScheduled: 'Hours scheduled',
+                nextTailboard: 'Next tailboard',
+                shiftSwap: 'Shift Swap',
+                openShifts: 'Open Shifts',
+                selectShiftSwap: 'Select Shift to Swap',
+                swapHint: 'Choose which shift to put up for a swap. A qualified crew member must accept.',
+                availableOpen: 'Available Open Shifts',
+                openHint: 'Extra hours and callouts. Your qualifications are checked before you claim.',
+                swapBtn: 'Swap This',
+                claimBtn: 'Claim',
+                noShifts: 'No upcoming shifts.',
+                noOpen: 'No open shifts available right now.',
+                swapSuccess: 'Swap request sent to your crew supervisor.',
+                claimSuccess: 'Success! You are now scheduled for {day}.',
+                tailboard: 'Tailboard',
+                onCall: 'On call',
+                overtime: 'Overtime',
+                needs: 'Needs: {quals}',
+                conflict: 'Conflicts with your schedule',
+                none: '–'
+            },
+            'en-US': {
+                subtitle: 'Line Operations',
+                title: 'My Schedule',
+                weekOverview: 'Your Upcoming Shifts',
+                hoursScheduled: 'Hours scheduled',
+                nextTailboard: 'Next tailboard',
+                shiftSwap: 'Shift Swap',
+                openShifts: 'Open Shifts',
+                selectShiftSwap: 'Select Shift to Swap',
+                swapHint: 'Choose which shift to put up for a swap. A qualified crew member must accept.',
+                availableOpen: 'Available Open Shifts',
+                openHint: 'Extra hours and callouts. Your qualifications are checked before you claim.',
+                swapBtn: 'Swap This',
+                claimBtn: 'Claim',
+                noShifts: 'No upcoming shifts.',
+                noOpen: 'No open shifts available right now.',
+                swapSuccess: 'Swap request sent to your crew supervisor.',
+                claimSuccess: "You're now scheduled for {day}.",
+                tailboard: 'Tailboard',
+                onCall: 'On call',
+                overtime: 'Overtime',
+                needs: 'Needs: {quals}',
+                conflict: 'Conflicts with your schedule',
+                none: '–'
+            }
+        };
+        const t = T[LANG] ?? T['en-US'];
+
+        function tr(key, vars = {}) {
+            let s = t[key] || key;
+            Object.entries(vars).forEach(([k, v]) => s = s.replaceAll(`{${k}}`, v));
+            return s;
+        }
+
+        // ───────────────────────────────────────────────────────────────────────
+        //  Black Hills Energy lineworker data (sample)
+        //  start/end are [dayOffset, hour, minute] tuples, anchored to today at
+        //  runtime so the schedule always looks current.
+        //  tailboard = minutes before start for the pre-job safety briefing.
+        //  req = qualification keys needed to claim the shift.
+        // ───────────────────────────────────────────────────────────────────────
+        const QUALS = {
+            journeyman: { de: 'Netzmonteur (Geselle)', fr: 'Compagnon monteur de lignes', es: 'Liniero oficial',       ja: 'ジャーニーマン',       'en-GB': 'Journeyman Lineworker', 'en-US': 'Journeyman Lineworker' },
+            bucket:     { de: 'Hubarbeitsbühne',       fr: 'Nacelle élévatrice',          es: 'Camión con canastilla',  ja: '高所作業車',           'en-GB': 'Bucket Truck',          'en-US': 'Bucket Truck' },
+            switching:  { de: 'Schaltberechtigung',    fr: 'Habilitation aux manœuvres',  es: 'Maniobras de conmutación', ja: '開閉操作資格',        'en-GB': 'Switching Authorization', 'en-US': 'Switching Authorization' }
+        };
+
+        const TYPES = {
+            day:     { name: { de: 'Tagschicht — Leitungsbau',        fr: 'Poste de jour — Équipe de ligne',      es: 'Turno de día — Cuadrilla de línea',   ja: '日勤 — 配電線班',      'en-GB': 'Day Shift — Line Crew',        'en-US': 'Day Shift — Line Crew' },
+                       desc: { de: 'Wartung Verteilnetz',             fr: 'Entretien du réseau de distribution',  es: 'Mantenimiento de distribución',        ja: '配電線の保守',         'en-GB': 'Distribution maintenance',     'en-US': 'Distribution maintenance' } },
+            pole:    { name: { de: 'Mastwechsel-Kolonne',             fr: 'Équipe de remplacement de poteaux',    es: 'Cuadrilla de cambio de postes',        ja: '電柱建替班',           'en-GB': 'Pole Replacement Crew',        'en-US': 'Pole Replacement Crew' },
+                       desc: { de: 'Mastwechsel und Querträger',      fr: 'Remplacement de poteaux et traverses', es: 'Cambio de postes y crucetas',          ja: '電柱・腕金の交換',     'en-GB': 'Pole change-outs and crossarms','en-US': 'Pole change-outs and crossarms' } },
+            patrol:  { name: { de: 'Leitungsbegehung',                fr: 'Patrouille de ligne',                  es: 'Patrullaje de línea',                  ja: '送電線巡視',           'en-GB': 'Line Patrol',                  'en-US': 'Line Patrol' },
+                       desc: { de: 'Waldbrandgefahr-Kontrolle',       fr: 'Contrôle risque incendie',             es: 'Inspección por riesgo de incendio',    ja: '山火事リスク点検',     'en-GB': 'Wildfire-risk inspection',     'en-US': 'Wildfire-risk inspection' } },
+            trouble: { name: { de: 'Störungsdienst — Nacht',          fr: 'Dépannage — Nuit',                     es: 'Atención de averías — Noche',          ja: '夜間 — 障害対応',      'en-GB': 'Night Trouble Response',       'en-US': 'Night Trouble Response' },
+                       desc: { de: 'Stromausfälle beheben',           fr: 'Rétablissement des pannes',            es: 'Restablecer cortes de servicio',       ja: '停電復旧',             'en-GB': 'Outage restoration',           'en-US': 'Outage restoration' } },
+            standby: { name: { de: 'Sturmbereitschaft',               fr: 'Astreinte tempête',                    es: 'Guardia por tormenta',                 ja: '暴風雨待機',           'en-GB': 'Storm Standby',                'en-US': 'Storm Standby' },
+                       desc: { de: 'Einsatzbereit für Großstörungen', fr: "Prêt pour pannes d'envergure",         es: 'Disponible para cortes mayores',       ja: '大規模停電に備え待機', 'en-GB': 'Ready for major outages',      'en-US': 'Ready for major outages' } }
+        };
+
+        const MY_QUALS = ['journeyman', 'bucket'];
+
+        const PACK = {
+            myShifts: [
+                { id: 1, start: [1, 6, 30],  end: [1, 15, 0],  type: 'day',     tailboard: 15 },
+                { id: 2, start: [3, 7, 0],   end: [3, 15, 30], type: 'pole',    tailboard: 15, req: ['bucket'] },
+                { id: 3, start: [5, 18, 0],  end: [6, 6, 0],   type: 'trouble', tailboard: 15, ot: true },
+                { id: 4, start: [7, 6, 0],   end: [7, 18, 0],  type: 'standby', tailboard: 15, onCall: true }
+            ],
+            openShifts: [
+                { id: 101, start: [2, 6, 30], end: [2, 15, 0],  type: 'day',     tailboard: 15 },
+                { id: 102, start: [4, 7, 0],  end: [4, 15, 30], type: 'patrol',  tailboard: 15, req: ['journeyman'] },
+                { id: 103, start: [4, 18, 0], end: [5, 6, 0],   type: 'trouble', tailboard: 15, req: ['journeyman', 'switching'], ot: true },
+                { id: 104, start: [3, 8, 0],  end: [3, 12, 0],  type: 'pole',    tailboard: 15, req: ['bucket'], ot: true }
+            ]
+        };
+
+        // Localized-label lookup with fallback chain: requested lang → en-US → blank.
+        const label = m => (m ? (m[LANG] ?? m['en-US']) : '') || '';
+
+        // — Helpers —
+        function dateAt(daysFromToday, hour, minute = 0) {
+            const d = new Date();
+            d.setHours(0, 0, 0, 0);
+            d.setDate(d.getDate() + daysFromToday);
+            d.setHours(hour, minute, 0, 0);
+            return d;
+        }
+        function fmtDay(date) { return dateFormatter.format(date); }
+        function fmtTimeRange(start, end) {
+            return `${timeFormatter.format(start)} – ${timeFormatter.format(end)}`;
+        }
+        function typeInfo(typeKey) {
+            const ty = TYPES[typeKey] || {};
+            return { name: label(ty.name), desc: ty.desc ? label(ty.desc) : '' };
+        }
+        function tailboardTime(s) {
+            return new Date(s.start.getTime() - (s.tailboard || 15) * 60000);
+        }
+        function overlaps(a, b) { return a.start < b.end && a.end > b.start; }
+        function missingQuals(s) {
+            return (s.req || []).filter(q => !MY_QUALS.includes(q));
+        }
+        function conflictsWithMine(s) {
+            return myShifts.some(m => overlaps(s, m));
+        }
+
+        // — Working state, hydrated from the data pack (tuples → Date) —
+        let myShifts = [];
+        let openShifts = [];
+
+        function hydrate() {
+            const toDate = a => dateAt(a[0], a[1], a[2] || 0);
+            const build = list => list
+                .map(s => ({ ...s, start: toDate(s.start), end: toDate(s.end) }))
+                .sort((a, b) => a.start - b.start);
+            myShifts = build(PACK.myShifts);
+            openShifts = build(PACK.openShifts);
+        }
+
+        // — Rendering —
+        function badges(s) {
+            const out = [];
+            if (s.onCall) out.push(`<span class="cw-badge cw-badge-oncall">${t.onCall}</span>`);
+            if (s.ot) out.push(`<span class="cw-badge cw-badge-ot">${t.overtime}</span>`);
+            return out.length ? `<div class="cw-badges">${out.join('')}</div>` : '';
+        }
+
+        function shiftCardInner(s, note) {
+            const { name, desc } = typeInfo(s.type);
+            return `
+                <div class="shift-info">
+                    <h3>${fmtDay(s.start)}</h3>
+                    <p>${fmtTimeRange(s.start, s.end)}</p>
+                    <p class="shift-role">${name}</p>
+                    ${desc ? `<p>${desc}</p>` : ''}
+                    <p>${t.tailboard}: ${timeFormatter.format(tailboardTime(s))}</p>
+                    ${badges(s)}
+                    ${note ? `<p class="shift-note">${note}</p>` : ''}
+                </div>`;
+        }
+
+        function renderSummary() {
+            const hours = myShifts.reduce((sum, s) => sum + (s.end - s.start) / 36e5, 0);
+            document.getElementById('stat-hours').textContent =
+                new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 }).format(hours);
+            const now = new Date();
+            const next = myShifts.find(s => tailboardTime(s) > now);
+            document.getElementById('stat-tailboard').textContent = next
+                ? `${shortDayFormatter.format(tailboardTime(next))} ${timeFormatter.format(tailboardTime(next))}`
+                : t.none;
+        }
+
+        function renderMyShifts() {
+            const container = document.getElementById('my-shifts-container');
+            renderSummary();
+            if (myShifts.length === 0) {
+                container.innerHTML = `<p style="color:var(--text-light);font-size:0.9rem;">${t.noShifts}</p>`;
+                return;
+            }
+            container.innerHTML = myShifts.map(s => `
+                <div class="shift-card">${shiftCardInner(s)}</div>
+            `).join('');
+        }
+
+        function renderSwapModal() {
+            const container = document.getElementById('swap-list-container');
+            if (myShifts.length === 0) {
+                container.innerHTML = `<p style="color:var(--text-light);font-size:0.9rem;">${t.noShifts}</p>`;
+                return;
+            }
+            container.innerHTML = myShifts.map(s => `
+                <div class="shift-card">
+                    ${shiftCardInner(s)}
+                    <button class="cw-btn cw-btn-secondary cw-btn-small" data-swap="${s.id}">${t.swapBtn}</button>
+                </div>
+            `).join('');
+            container.querySelectorAll('[data-swap]').forEach(btn => {
+                btn.addEventListener('click', () => requestSwap(parseInt(btn.dataset.swap, 10)));
+            });
+        }
+
+        function renderOpenShiftsModal() {
+            const container = document.getElementById('open-list-container');
+            if (openShifts.length === 0) {
+                container.innerHTML = `<p style="color:var(--text-light);font-size:0.9rem;">${t.noOpen}</p>`;
+                return;
+            }
+            container.innerHTML = openShifts.map(s => {
+                const missing = missingQuals(s);
+                const conflict = conflictsWithMine(s);
+                let note = '';
+                if (missing.length) note = tr('needs', { quals: missing.map(q => label(QUALS[q])).join(', ') });
+                else if (conflict) note = t.conflict;
+                const blocked = !!note;
+                return `
+                <div class="shift-card ${blocked ? 'is-blocked' : ''}">
+                    ${shiftCardInner(s, note)}
+                    <button class="cw-btn cw-btn-primary cw-btn-small" data-claim="${s.id}" ${blocked ? 'disabled' : ''}>${t.claimBtn}</button>
+                </div>`;
+            }).join('');
+            container.querySelectorAll('[data-claim]').forEach(btn => {
+                btn.addEventListener('click', () => takeShift(parseInt(btn.dataset.claim, 10)));
+            });
+        }
+
+        // — Actions —
+        function requestSwap(shiftId) {
+            myShifts = myShifts.filter(s => s.id !== shiftId);
+            closeModal('swap-modal');
+            showAlert(t.swapSuccess);
+            renderMyShifts();
+        }
+
+        function takeShift(shiftId) {
+            const idx = openShifts.findIndex(s => s.id === shiftId);
+            if (idx === -1) return;
+            const shift = openShifts[idx];
+            if (missingQuals(shift).length || conflictsWithMine(shift)) return;
+            openShifts.splice(idx, 1);
+            myShifts.push(shift);
+            myShifts.sort((a, b) => a.start - b.start);
+            closeModal('open-shifts-modal');
+            showAlert(tr('claimSuccess', { day: fmtDay(shift.start) }));
+            renderMyShifts();
+        }
+
+        function showAlert(message) {
+            const box = document.getElementById('main-alert');
+            box.textContent = message;
+            box.style.display = 'block';
+            clearTimeout(showAlert._t);
+            showAlert._t = setTimeout(() => { box.style.display = 'none'; }, 4000);
+        }
+
+        // — Modals —
+        function openModal(modalId) {
+            if (modalId === 'swap-modal') renderSwapModal();
+            if (modalId === 'open-shifts-modal') renderOpenShiftsModal();
+            document.getElementById(modalId).classList.add('active');
+        }
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+
+        function applySBBrand() {
+            var sb = getComputedStyle(document.documentElement).getPropertyValue('--sb-brand').trim();
+            if (sb) {
+                document.documentElement.style.setProperty('--primary', sb);
+                return;
+            }
+            try {
+                sb = window.parent.getComputedStyle(window.parent.document.documentElement)
+                        .getPropertyValue('--sb-brand').trim();
+                if (sb) document.documentElement.style.setProperty('--primary', sb);
+            } catch (e) { /* cross-origin */ }
+        }
+
+        function applyTranslations() {
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.dataset.i18n;
+                if (t[key] !== undefined) el.textContent = t[key];
+            });
+            document.getElementById('header-date').textContent = dateFormatter.format(new Date());
+        }
+
+        function init() {
+            applySBBrand();
+            applyTranslations();
+            hydrate();
+            renderMyShifts();
+
+            document.getElementById('open-swap-btn').addEventListener('click', () => openModal('swap-modal'));
+            document.getElementById('open-shifts-btn').addEventListener('click', () => openModal('open-shifts-modal'));
+            document.querySelectorAll('[data-close]').forEach(btn => {
+                btn.addEventListener('click', () => closeModal(btn.dataset.close));
+            });
+            document.querySelectorAll('.cw-modal-overlay').forEach(overlay => {
+                overlay.addEventListener('click', e => {
+                    if (e.target === overlay) closeModal(overlay.id);
+                });
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+<!-- Widget usage counter — see CLAUDE.md -->
+<script>(function(){try{if(location.search.indexOf('preview=1')!==-1)return;var n=location.pathname.split('/').pop();if(!n||n==='index.html')return;var url='https://widget-counter.klauejohann.workers.dev/bump/'+encodeURIComponent(n);if(navigator.sendBeacon)navigator.sendBeacon(url);else fetch(url,{method:'POST',keepalive:true}).catch(function(){});var k='widgetCounts',c=JSON.parse(localStorage.getItem(k)||'{}');c[n]=(c[n]||0)+1;localStorage.setItem(k,JSON.stringify(c));}catch(e){}})();</script>
+</body>
+</html>
