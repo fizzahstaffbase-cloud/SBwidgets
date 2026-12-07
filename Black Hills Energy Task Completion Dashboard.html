@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Staffbase brand color via ?brand= URL param (sb-brand-url-param) -->
+<script>(function(){try{var b=new URLSearchParams(location.search).get('brand');if(b&&/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(b)){document.documentElement.style.setProperty('--sb-brand',b);}}catch(e){}})();</script>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="widget-name" content="Task Completion Dashboard">
+<meta name="widget-description" content="Visual dashboard of assigned tasks and completion rate by state territory">
+<meta name="widget-tags" content="Reports &amp; Dashboards, Operations">
+<title>Task Completion Dashboard</title>
+
+<style>
+    :root {
+        color-scheme: only light;
+        --primary: var(--sb-brand, #F68026);
+        --success: #10b981;
+        --warning: #f59e0b;
+        --danger: #ef4444;
+        --text: #1f2937;
+        --text-light: #6b7280;
+        --bg: #ffffff;
+        --bg-gray: #f9fafb;
+        --border: #e5e7eb;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        margin: 0;
+        padding: 16px;
+        -webkit-font-smoothing: antialiased;
+    }
+
+    .widget {
+        width: 100%;
+        max-width: 480px;
+        margin: 0 auto;
+    }
+
+    /* ── Shared ── */
+    .cw-section-heading {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: var(--text-light);
+        text-transform: uppercase;
+        margin-bottom: 12px;
+    }
+
+    /* ── Main view ── */
+    .cw-overall {
+        background: var(--bg-gray);
+        border-radius: 10px;
+        padding: 14px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 16px;
+    }
+
+    .cw-overall-label {
+        font-size: 13px;
+        color: var(--text-light);
+        margin-bottom: 2px;
+    }
+
+    .cw-overall-counts {
+        font-size: 13px;
+        color: var(--text);
+        font-weight: 500;
+    }
+
+    .cw-overall-pct {
+        font-size: 28px;
+        font-weight: 700;
+        line-height: 1;
+    }
+
+    .center-row {
+        padding: 12px 0;
+        border-bottom: 1px solid var(--border);
+        cursor: pointer;
+    }
+
+    .center-row:last-child { border-bottom: none; }
+
+    .center-row:hover .center-name { color: var(--primary); }
+
+    .center-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 7px;
+    }
+
+    .center-name {
+        font-size: 14px;
+        color: var(--text);
+        transition: color 0.15s;
+    }
+
+    .center-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        white-space: nowrap;
+        flex-shrink: 0;
+        margin-left: 8px;
+    }
+
+    .center-count {
+        font-size: 12px;
+        color: var(--text-light);
+    }
+
+    .center-pct {
+        font-size: 14px;
+        font-weight: 600;
+        min-width: 38px;
+        text-align: right;
+    }
+
+    .cw-chevron {
+        font-size: 16px;
+        color: var(--text-light);
+        margin-left: 2px;
+    }
+
+    .cw-progress-track {
+        height: 6px;
+        background: var(--border);
+        border-radius: 3px;
+        overflow: hidden;
+    }
+
+    .cw-progress-fill {
+        height: 100%;
+        border-radius: 3px;
+    }
+
+    .cw-view-all {
+        display: inline-block;
+        margin-top: 16px;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--primary);
+        text-decoration: underline;
+        cursor: pointer;
+    }
+
+    .cw-view-all:hover { opacity: 0.8; }
+
+    /* ── Detail view ── */
+    .cw-back-btn {
+        background: none;
+        border: none;
+        color: var(--primary);
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        padding: 0 0 14px 0;
+        font-family: inherit;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .cw-back-btn:hover { opacity: 0.8; }
+
+    .detail-center-name {
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--text);
+        margin-bottom: 3px;
+    }
+
+    .detail-stats {
+        font-size: 13px;
+        color: var(--text-light);
+        margin-bottom: 16px;
+    }
+
+    .task-item {
+        padding: 11px 0;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .task-item:last-child { border-bottom: none; }
+
+    .task-name {
+        font-size: 14px;
+        color: var(--text);
+        margin-bottom: 5px;
+    }
+
+    .task-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .task-category {
+        font-size: 12px;
+        color: var(--text-light);
+    }
+
+    .cw-badge {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 10px;
+    }
+
+    .cw-badge-overdue  { background: rgba(239,68,68,0.12);  color: var(--danger); }
+    .cw-badge-today    { background: rgba(245,158,11,0.12); color: var(--warning); }
+    .cw-badge-upcoming { background: rgba(107,114,128,0.12); color: var(--text-light); }
+
+    .detail-all-done {
+        padding: 20px 0;
+        font-size: 14px;
+        color: var(--success);
+        font-weight: 500;
+    }
+</style>
+</head>
+
+<body>
+
+<div class="widget">
+    <!-- Main view -->
+    <div id="mainView">
+        <div class="cw-section-heading" data-i18n="heading"></div>
+        <div class="cw-overall" id="overallSummary"></div>
+        <div id="centerList"></div>
+        <a href="#" class="cw-view-all" data-i18n="viewAll"></a>
+    </div>
+
+    <!-- Detail view -->
+    <div id="detailView" style="display:none">
+        <button class="cw-back-btn" id="backBtn" onclick="goBack()"></button>
+        <div class="cw-section-heading" data-i18n="heading"></div>
+        <div class="detail-center-name" id="detailCenterName"></div>
+        <div class="detail-stats" id="detailStats"></div>
+        <div class="cw-section-heading" id="detailTaskHeading"></div>
+        <div id="taskList"></div>
+    </div>
+</div>
+
+<script>
+    const LANG = (() => {
+        const l = navigator.language || '';
+        if (l.startsWith('de')) return 'de';
+        if (l.startsWith('fr')) return 'fr';
+        if (l.startsWith('es')) return 'es';
+        if (l.startsWith('ja')) return 'ja';
+        if (l === 'en-GB')      return 'en-GB';
+        return 'en-US';
+    })();
+    document.documentElement.lang = LANG;
+
+    const LOCALE = {
+        'de': 'de-DE', 'fr': 'fr-FR', 'es': 'es-ES',
+        'ja': 'ja-JP', 'en-GB': 'en-GB', 'en-US': 'en-US'
+    }[LANG];
+
+    const T = {
+        de: {
+            title: 'Aufgaben-Dashboard',
+            description: 'Visuelle Übersicht der Aufgabenabschlüsse nach Bundesstaat',
+            heading: 'AUFGABENABSCHLUSS · NACH BUNDESSTAAT',
+            overall: 'Gesamt',
+            tasks: 'Aufgaben',
+            viewAll: 'Alle Aufgaben anzeigen →',
+            centerLabel: 'Gebiet',
+            back: '← Zurück',
+            outstandingTasks: 'OFFENE AUFGABEN',
+            overdue: 'Überfällig',
+            dueToday: 'Heute fällig',
+            upcoming: 'Demnächst',
+            allComplete: 'Alle Aufgaben erledigt ✓',
+        },
+        fr: {
+            title: 'Tableau de bord des tâches',
+            description: 'Tableau de bord visuel des tâches par État',
+            heading: 'TÂCHES · PAR ÉTAT',
+            overall: 'Total',
+            tasks: 'tâches',
+            viewAll: 'Voir toutes les tâches →',
+            centerLabel: 'Territoire',
+            back: '← Retour',
+            outstandingTasks: 'TÂCHES EN ATTENTE',
+            overdue: 'En retard',
+            dueToday: "Aujourd'hui",
+            upcoming: 'À venir',
+            allComplete: 'Toutes les tâches terminées ✓',
+        },
+        es: {
+            title: 'Panel de tareas',
+            description: 'Panel visual de tareas completadas por estado',
+            heading: 'TAREAS · POR ESTADO',
+            overall: 'General',
+            tasks: 'tareas',
+            viewAll: 'Ver todas las tareas →',
+            centerLabel: 'Territorio',
+            back: '← Volver',
+            outstandingTasks: 'TAREAS PENDIENTES',
+            overdue: 'Vencida',
+            dueToday: 'Hoy',
+            upcoming: 'Próxima',
+            allComplete: 'Todas las tareas completadas ✓',
+        },
+        ja: {
+            title: 'タスク完了ダッシュボード',
+            description: '州別のタスク完了状況の視覚的ダッシュボード',
+            heading: 'タスク完了 · 州別',
+            overall: '全体',
+            tasks: 'タスク',
+            viewAll: 'すべてのタスクを見る →',
+            centerLabel: 'エリア',
+            back: '← 戻る',
+            outstandingTasks: '未完了タスク',
+            overdue: '期限超過',
+            dueToday: '本日期限',
+            upcoming: '予定',
+            allComplete: 'すべてのタスク完了 ✓',
+        },
+        'en-GB': {
+            title: 'Task Completion Dashboard',
+            description: 'Visual dashboard of assigned tasks and completion rate by state territory',
+            heading: 'TASK COMPLETION · BY STATE',
+            overall: 'Overall',
+            tasks: 'tasks',
+            viewAll: 'View all tasks →',
+            centerLabel: 'Territory',
+            back: '← Back',
+            outstandingTasks: 'OUTSTANDING TASKS',
+            overdue: 'Overdue',
+            dueToday: 'Due Today',
+            upcoming: 'Upcoming',
+            allComplete: 'All tasks complete ✓',
+        },
+        'en-US': {
+            title: 'Task Completion Dashboard',
+            description: 'Visual dashboard of assigned tasks and completion rate by state territory',
+            heading: 'TASK COMPLETION · BY STATE',
+            overall: 'Overall',
+            tasks: 'tasks',
+            viewAll: 'View all tasks →',
+            centerLabel: 'Territory',
+            back: '← Back',
+            outstandingTasks: 'OUTSTANDING TASKS',
+            overdue: 'Overdue',
+            dueToday: 'Due Today',
+            upcoming: 'Upcoming',
+            allComplete: 'All tasks complete ✓',
+        },
+    };
+    const t = T[LANG] || T['en-US'];
+
+    function applySBBrand() {
+        var sb = getComputedStyle(document.documentElement).getPropertyValue('--sb-brand').trim();
+        if (sb) {
+            document.documentElement.style.setProperty('--primary', sb);
+            return;
+        }
+        try {
+            sb = window.parent.getComputedStyle(window.parent.document.documentElement)
+                    .getPropertyValue('--sb-brand').trim();
+            if (sb) document.documentElement.style.setProperty('--primary', sb);
+        } catch (e) { /* cross-origin, ignore */ }
+    }
+
+    // Sample data: Black Hills Energy's eight-state service area.
+    // Task mix reflects a utility workforce (about 60% field, 40% office).
+    const CENTERS = [
+        {
+            name: 'Montana (MT)', id: '01', completed: 29, total: 34,
+            outstanding: [
+                { task: 'Bucket truck pre-trip inspection',   category: 'Fleet',          due: 'overdue'  },
+                { task: 'Winter storm readiness checklist',   category: 'Safety',         due: 'today'    },
+                { task: 'Tailboard safety briefing log',      category: 'Safety',         due: 'today'    },
+                { task: 'Quarterly PPE inspection',           category: 'Safety',         due: 'upcoming' },
+                { task: 'Local town hall recap to team',      category: 'Communications', due: 'upcoming' },
+            ]
+        },
+        {
+            name: 'Wyoming (WY)', id: '02', completed: 54, total: 60,
+            outstanding: [
+                { task: 'Pipeline leak survey sign-off',      category: 'Compliance',     due: 'overdue'  },
+                { task: 'Cathodic protection readings',       category: 'Field Ops',      due: 'today'    },
+                { task: 'Call-before-you-dig locate tickets', category: 'Field Ops',      due: 'today'    },
+                { task: 'Vehicle inspection report',          category: 'Fleet',          due: 'today'    },
+                { task: 'Gas operator qualification refresh', category: 'Training',       due: 'upcoming' },
+                { task: 'Safety stand-down acknowledgment',   category: 'Safety',         due: 'upcoming' },
+            ]
+        },
+        {
+            name: 'South Dakota (SD)', id: '03', completed: 71, total: 78,
+            outstanding: [
+                { task: 'Substation walk-through log',        category: 'Field Ops',      due: 'overdue'  },
+                { task: 'Pole inspection route',              category: 'Field Ops',      due: 'today'    },
+                { task: 'Hazard communication training',      category: 'Training',       due: 'today'    },
+                { task: 'Merger onboarding module',           category: 'Training',       due: 'upcoming' },
+                { task: 'Quarterly safety attestation',       category: 'Compliance',     due: 'upcoming' },
+                { task: 'Intranet profile update',            category: 'Communications', due: 'upcoming' },
+                { task: 'Fleet maintenance sign-off',         category: 'Fleet',          due: 'upcoming' },
+            ]
+        },
+        {
+            name: 'Nebraska (NE)', id: '04', completed: 46, total: 56,
+            outstanding: [
+                { task: 'Gas meter set inspections',          category: 'Field Ops',      due: 'overdue'  },
+                { task: 'Pipeline patrol documentation',      category: 'Compliance',     due: 'overdue'  },
+                { task: 'Confined space entry permits',       category: 'Safety',         due: 'overdue'  },
+                { task: 'Emergency response drill report',    category: 'Safety',         due: 'today'    },
+                { task: 'Regulatory compliance training',     category: 'Training',       due: 'today'    },
+                { task: 'Vehicle pre-trip inspection',        category: 'Fleet',          due: 'today'    },
+                { task: 'Customer outage update briefing',    category: 'Communications', due: 'today'    },
+                { task: 'Equipment calibration log',          category: 'Field Ops',      due: 'upcoming' },
+                { task: 'Monthly safety committee notes',     category: 'Compliance',     due: 'upcoming' },
+            ]
+        },
+        {
+            name: 'Kansas (KS)', id: '05', completed: 82, total: 90,
+            outstanding: [
+                { task: 'Service line leak repair follow-up', category: 'Field Ops',      due: 'overdue'  },
+                { task: 'Damage prevention audit',            category: 'Compliance',     due: 'today'    },
+                { task: 'Tailboard safety briefing log',      category: 'Safety',         due: 'today'    },
+                { task: 'Heat stress awareness training',     category: 'Training',       due: 'today'    },
+                { task: 'Truck and tool inventory check',     category: 'Fleet',          due: 'upcoming' },
+                { task: 'Employee app announcement review',   category: 'Communications', due: 'upcoming' },
+                { task: 'Quarterly operator qualification',   category: 'Training',       due: 'upcoming' },
+                { task: 'Regulatory filing checklist',        category: 'Compliance',     due: 'upcoming' },
+            ]
+        },
+        {
+            name: 'Iowa (IA)', id: '06', completed: 58, total: 64,
+            outstanding: [
+                { task: 'Underground locate verification',    category: 'Field Ops',      due: 'overdue'  },
+                { task: 'Gas regulator station check',        category: 'Field Ops',      due: 'today'    },
+                { task: 'PPE and fall protection inspection', category: 'Safety',         due: 'today'    },
+                { task: 'Fleet fuel log submission',          category: 'Fleet',          due: 'upcoming' },
+                { task: 'Merger culture pulse survey',        category: 'Communications', due: 'upcoming' },
+                { task: 'Emergency contact verification',     category: 'Compliance',     due: 'upcoming' },
+            ]
+        },
+        {
+            name: 'Colorado (CO)', id: '07', completed: 88, total: 96,
+            outstanding: [
+                { task: 'Wildfire mitigation line patrol',    category: 'Safety',         due: 'overdue'  },
+                { task: 'Electric distribution switching log',category: 'Field Ops',      due: 'today'    },
+                { task: 'Lineworker rescue refresher',        category: 'Training',       due: 'today'    },
+                { task: 'Vehicle inspection report',          category: 'Fleet',          due: 'today'    },
+                { task: 'Safety leadership huddle recap',     category: 'Communications', due: 'upcoming' },
+                { task: 'Annual compliance attestation',      category: 'Compliance',     due: 'upcoming' },
+                { task: 'Substation access log review',       category: 'Compliance',     due: 'upcoming' },
+                { task: 'Equipment lockout/tagout audit',     category: 'Safety',         due: 'upcoming' },
+            ]
+        },
+        {
+            name: 'Arkansas (AR)', id: '08', completed: 40, total: 52,
+            outstanding: [
+                { task: 'Pipeline leak survey sign-off',      category: 'Compliance',     due: 'overdue'  },
+                { task: 'Severe weather response drill',      category: 'Safety',         due: 'overdue'  },
+                { task: 'Odorant level testing log',          category: 'Field Ops',      due: 'overdue'  },
+                { task: 'Truck and tool inventory check',     category: 'Fleet',          due: 'today'    },
+                { task: 'Tailboard safety briefing log',      category: 'Safety',         due: 'today'    },
+                { task: 'Gas operator qualification refresh', category: 'Training',       due: 'today'    },
+                { task: 'Crew schedule acknowledgment',       category: 'Communications', due: 'today'    },
+                { task: 'Damage prevention audit',            category: 'Compliance',     due: 'upcoming' },
+                { task: 'Quarterly PPE inspection',           category: 'Safety',         due: 'upcoming' },
+                { task: 'Regional safety meeting notes',      category: 'Communications', due: 'upcoming' },
+                { task: 'Fleet maintenance sign-off',         category: 'Fleet',          due: 'upcoming' },
+                { task: 'Environmental compliance checklist', category: 'Compliance',     due: 'upcoming' },
+            ]
+        },
+    ];
+
+    function statusColor(pct) {
+        if (pct >= 85) return 'var(--success)';
+        if (pct >= 75) return 'var(--warning)';
+        return 'var(--danger)';
+    }
+
+    function render() {
+        var totalCompleted = CENTERS.reduce(function(s, c) { return s + c.completed; }, 0);
+        var totalTasks = CENTERS.reduce(function(s, c) { return s + c.total; }, 0);
+        var overallPct = Math.round(totalCompleted / totalTasks * 100);
+
+        var summary = document.getElementById('overallSummary');
+        summary.innerHTML =
+            '<div>' +
+            '<div class="cw-overall-label">' + t.overall + '</div>' +
+            '<div class="cw-overall-counts">' + totalCompleted + ' / ' + totalTasks + ' ' + t.tasks + '</div>' +
+            '</div>' +
+            '<div class="cw-overall-pct" style="color:' + statusColor(overallPct) + '">' + overallPct + '%</div>';
+
+        var list = document.getElementById('centerList');
+        list.innerHTML = CENTERS.map(function(c, i) {
+            var pct = Math.round(c.completed / c.total * 100);
+            return '<div class="center-row" onclick="showDetail(' + i + ')">' +
+                '<div class="center-header">' +
+                '<span class="center-name">' + c.name + '</span>' +
+                '<div class="center-right">' +
+                '<span class="center-count">' + c.completed + '/' + c.total + ' ' + t.tasks + '</span>' +
+                '<span class="center-pct" style="color:' + statusColor(pct) + '">' + pct + '%</span>' +
+                '<span class="cw-chevron">›</span>' +
+                '</div>' +
+                '</div>' +
+                '<div class="cw-progress-track">' +
+                '<div class="cw-progress-fill" style="width:' + pct + '%;background:' + statusColor(pct) + '"></div>' +
+                '</div>' +
+                '</div>';
+        }).join('');
+    }
+
+    function showDetail(idx) {
+        var c = CENTERS[idx];
+        var pct = Math.round(c.completed / c.total * 100);
+
+        document.getElementById('backBtn').textContent = t.back;
+        document.getElementById('detailCenterName').textContent = c.name + ' · ' + t.centerLabel + ' #' + c.id;
+        document.getElementById('detailStats').textContent = c.completed + '/' + c.total + ' ' + t.tasks + ' · ' + pct + '%';
+        document.getElementById('detailTaskHeading').textContent = t.outstandingTasks;
+
+        var taskList = document.getElementById('taskList');
+        if (!c.outstanding || c.outstanding.length === 0) {
+            taskList.innerHTML = '<div class="detail-all-done">' + t.allComplete + '</div>';
+        } else {
+            taskList.innerHTML = c.outstanding.map(function(task) {
+                var badgeClass = task.due === 'overdue' ? 'cw-badge-overdue' :
+                                 task.due === 'today'   ? 'cw-badge-today'   : 'cw-badge-upcoming';
+                var badgeLabel = task.due === 'overdue' ? t.overdue :
+                                 task.due === 'today'   ? t.dueToday : t.upcoming;
+                return '<div class="task-item">' +
+                    '<div class="task-name">' + task.task + '</div>' +
+                    '<div class="task-meta">' +
+                    '<span class="task-category">' + task.category + '</span>' +
+                    '<span class="cw-badge ' + badgeClass + '">' + badgeLabel + '</span>' +
+                    '</div>' +
+                    '</div>';
+            }).join('');
+        }
+
+        document.getElementById('mainView').style.display = 'none';
+        document.getElementById('detailView').style.display = 'block';
+    }
+
+    function goBack() {
+        document.getElementById('detailView').style.display = 'none';
+        document.getElementById('mainView').style.display = 'block';
+    }
+
+    function applyTranslations() {
+        applySBBrand();
+        document.querySelectorAll('[data-i18n]').forEach(function(el) {
+            var key = el.dataset.i18n;
+            if (t[key] !== undefined) el.textContent = t[key];
+        });
+        render();
+    }
+
+    document.addEventListener('DOMContentLoaded', applyTranslations);
+</script>
+
+<!-- Widget usage counter — see CLAUDE.md -->
+<script>(function(){try{if(location.search.indexOf('preview=1')!==-1)return;var n=location.pathname.split('/').pop();if(!n||n==='index.html')return;var url='https://widget-counter.klauejohann.workers.dev/bump/'+encodeURIComponent(n);if(navigator.sendBeacon)navigator.sendBeacon(url);else fetch(url,{method:'POST',keepalive:true}).catch(function(){});var k='widgetCounts',c=JSON.parse(localStorage.getItem(k)||'{}');c[n]=(c[n]||0)+1;localStorage.setItem(k,JSON.stringify(c));}catch(e){}})();</script>
+
+</body>
+</html>
